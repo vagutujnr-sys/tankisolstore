@@ -1,9 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ArrowLeft, BadgeCheck, Download, ExternalLink, Heart, Flag, Globe, Shield, Info } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Download, ExternalLink, Heart, Flag, Globe, Shield, Info, Eye } from "lucide-react";
 import { toast } from "sonner";
-import { appBySlugQuery, screenshotsQuery } from "@/lib/apps";
+import { appBySlugQuery, appMetricsQuery, screenshotsQuery } from "@/lib/apps";
 import { AppScreenshot } from "@/components/store/AppScreenshot";
 import { AppIcon } from "@/components/store/AppIcon";
 import { InstallDialog } from "@/components/store/InstallDialog";
@@ -38,6 +38,10 @@ function AppDetails() {
   const qc = useQueryClient();
   const [installOpen, setInstallOpen] = useState(false);
   const { data: shots, error: shotsError } = useQuery({ ...screenshotsQuery(app?.id ?? ""), enabled: !!app });
+  const { data: metrics, error: metricsError } = useQuery({
+    ...appMetricsQuery(app?.id ?? ""),
+    enabled: app?.status === "published",
+  });
   const { data: lib } = useQuery({
     queryKey: ["library-item", app?.id, user?.id],
     enabled: !!user && !!app,
@@ -45,10 +49,28 @@ function AppDetails() {
   });
 
   useEffect(() => {
-    if (app && app.status === "published") supabase.from("application_views").insert({ application_id: app.id }).then(() => {});
-  }, [app?.id]);
+    if (!app || app.status !== "published") return;
+    let active = true;
+    void supabase.from("application_views").insert({ application_id: app.id }).then(({ error }) => {
+      if (error) {
+        console.error("Failed to record app page view", error);
+        return;
+      }
+      if (active) void qc.invalidateQueries({ queryKey: ["app-metrics", app.id] });
+    });
+    return () => { active = false; };
+  }, [app?.id, app?.status, qc]);
 
   if (!app) return null;
+
+  function recordInstallClick() {
+    void trackInstallEvent(app.id, "install_click")
+      .then((recorded) => {
+        if (recorded) return qc.invalidateQueries({ queryKey: ["app-metrics", app.id] });
+      })
+      .catch((error: unknown) => console.error("Failed to record app install click", error));
+    setInstallOpen(true);
+  }
 
   function open() {
     if (!app) return;
@@ -97,7 +119,7 @@ function AppDetails() {
       </div>
 
       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
-        <Button size="lg" onClick={() => { trackInstallEvent(app.id, "install_click"); setInstallOpen(true); }}>
+        <Button size="lg" onClick={recordInstallClick}>
           <Download /> Install app
         </Button>
         <Button size="lg" variant="outline" onClick={open}><ExternalLink /> Open app</Button>
@@ -105,6 +127,13 @@ function AppDetails() {
           <Heart className={lib?.is_favourite ? "fill-primary text-primary" : ""} />
         </Button>
       </div>
+      {app.status === "published" && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground" aria-label="App performance">
+          <span className="inline-flex items-center gap-1.5"><Eye className="size-4" />{metrics?.view_count ?? "–"} page views</span>
+          <span className="inline-flex items-center gap-1.5"><Download className="size-4" />{metrics?.install_click_count ?? "–"} install clicks</span>
+          {metricsError && <span role="alert">Performance counts are unavailable.</span>}
+        </div>
+      )}
       {lib && (
         <p className="text-xs text-muted-foreground">
           In My Apps · {lib.install_state === "confirmed" ? "Installed (confirmed by you)" : lib.install_state === "requested" ? "Install started" : "Added"}

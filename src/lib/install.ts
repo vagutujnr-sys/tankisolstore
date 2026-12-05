@@ -34,13 +34,18 @@ export type InstallEvent =
 export async function trackInstallEvent(appId: string, event: InstallEvent) {
   const { platform, browser } = detectDevice();
   const { data } = await supabase.auth.getSession();
-  await supabase.from("installation_events").insert({
+  const { error } = await supabase.from("installation_events").insert({
     application_id: appId,
     event_type: event,
     platform,
     browser,
     user_id: data.session?.user.id ?? null,
   });
+  if (error) {
+    console.error("Failed to record app installation event", error);
+    return false;
+  }
+  return true;
 }
 
 /**

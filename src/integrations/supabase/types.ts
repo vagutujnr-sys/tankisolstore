@@ -426,6 +426,13 @@ export type Database = {
         Args: { _developer_id: string }
         Returns: boolean
       }
+      get_public_app_metrics: {
+        Args: { _application_id: string }
+        Returns: {
+          install_click_count: number
+          view_count: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

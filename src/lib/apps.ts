@@ -97,6 +97,16 @@ export const screenshotsQuery = (appId: string) =>
     },
   });
 
+export const appMetricsQuery = (appId: string) =>
+  queryOptions({
+    queryKey: ["app-metrics", appId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_public_app_metrics", { _application_id: appId });
+      if (error) throw error;
+      return data[0] ?? null;
+    },
+  });
+
 export type SortKey = "popular" | "recent" | "featured" | "name";
 
 /** Pure search over app records: name, developer, category, keywords, description. */
